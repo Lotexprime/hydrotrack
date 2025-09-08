@@ -17,7 +17,7 @@ interface DashboardData {
   isOnline: boolean;
   weeklyIntakeData: Array<{ name: string, value: number }>;
   temperatureData: Array<{ name: string, value: number }>;
-  recentActivity: Array<{ time: string, amount: string, temperature: string }>;
+  recentActivity: Array<{ time: string, amount: string, temperature: string, type: 'drink' | 'refill'; }>;
   todayTotal: string;
   avgTemperature: string;
 }
@@ -239,6 +239,7 @@ export default function Home() {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-[#dcdcdc]">
+                      <th className="text-left py-3 px-4 text-[#5e5e5e] font-semibold">Event</th>
                       <th className="text-left py-3 px-4 text-[#5e5e5e] font-semibold">Time</th>
                       <th className="text-right py-3 px-4 text-[#5e5e5e] font-semibold">Amount</th>
                       <th className="text-right py-3 px-4 text-[#5e5e5e] font-semibold">Temp</th>
@@ -247,6 +248,11 @@ export default function Home() {
                   <tbody>
                     {currentData.recentActivity.map((activity, index) => (
                       <tr key={index} className={index < currentData.recentActivity.length - 1 ? "border-b border-[#f0f0f0]" : ""}>
+                        <td className="py-3 px-4 font-medium capitalize">
+                          <span className={activity.type === 'drink' ? 'text-blue-600' : 'text-green-600'}>
+                            {activity.type}
+                          </span>
+                        </td>
                         <td className="py-3 px-4 text-[#5e5e5e]">{activity.time}</td>
                         <td className="text-right py-3 px-4 text-[#5e5e5e]">{activity.amount}</td>
                         <td className="text-right py-3 px-4 text-[#5e5e5e]">{activity.temperature}</td>
@@ -258,8 +264,8 @@ export default function Home() {
             ) : (
               <div className="text-center py-8">
                 <Droplet className="mx-auto mb-4 text-[#5e5e5e]" size={48} />
-                <p className="text-[#5e5e5e] text-lg">No drinking events recorded today</p>
-                <p className="text-[#5e5e5e] text-sm mt-2">Start drinking water to see your activity here!</p>
+                <p className="text-[#5e5e5e] text-lg">No events recorded today</p>
+                <p className="text-[#5e5e5e] text-sm mt-2">Start drinking or refill the bottle to see activity here!</p>
               </div>
             )}
           </div>

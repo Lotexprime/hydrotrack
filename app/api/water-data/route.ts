@@ -51,42 +51,40 @@ interface DailySummary {
 }
 
 export async function POST(request: NextRequest) {
-  const deviceId = "hydrotrack_001"; // You can make this dynamic based on authentication
+  const deviceId = "hydrotrack_001";
 
   try {
     const body = await request.json();
-    const {
-      type,
-      volume,
-      temperature,
-      timestamp,
-      current_weight,
-      total_volume_today,
-    } = body;
+    const { type, volume, temperature, timestamp, current_weight } = body;
 
     const eventTime = timestamp
       ? Timestamp.fromMillis(timestamp * 1000)
       : Timestamp.now();
     const temp = parseFloat(temperature);
 
-    if (type === "drink_event") {
-      // Save drinking event to Firebase
+    // --- REVISED: Handle both drink and refill events ---
+    if (type === "drink_event" || type === "refill_event") {
+      const eventType = type === "drink_event" ? "drink" : "refill";
+
+      // Save the event (drink or refill) to the database
       const waterEvent: WaterEvent = {
         volume: parseFloat(volume),
         temperature: temp,
         timestamp: eventTime,
-        eventType: "drink",
+        eventType: eventType,
         deviceId,
       };
 
       await addDoc(collection(db, COLLECTIONS.WATER_EVENTS), waterEvent);
 
-      // Update daily summary
-      await updateDailySummary(deviceId, waterEvent);
+      // IMPORTANT: Only update the daily consumption summary for DRINK events
+      if (eventType === "drink") {
+        await updateDailySummary(deviceId, waterEvent);
+      }
 
-      console.log(`Drinking event saved: ${volume}L at ${temp}°C`);
+      console.log(`${eventType} event saved: ${volume}L at ${temp}°C`);
     } else if (type === "status_update") {
-      // Update device status
+      // Update device status (this logic remains the same)
       const deviceStatus: DeviceStatus = {
         currentWeight: parseFloat(current_weight || "0"),
         temperature: temp,
@@ -99,9 +97,6 @@ export async function POST(request: NextRequest) {
         merge: true,
       });
     }
-
-    // Update device online status
-    await updateDeviceStatus(deviceId, temp);
 
     return NextResponse.json({
       success: true,
@@ -360,23 +355,19 @@ async function updateDeviceStatus(deviceId: string, temperature: number) {
 // Get recent drinking activity - SAFE VERSION
 async function getRecentActivity(deviceId: string) {
   try {
-    // First check if collection exists by getting document count
     const collectionRef = collection(db, COLLECTIONS.WATER_EVENTS);
-    const snapshot = await getDocs(query(collectionRef, limit(1)));
+    const q = query(collectionRef, orderBy("timestamp", "desc"), limit(50));
+    const querySnapshot = await getDocs(q);
 
-    if (snapshot.empty) {
-      console.log("No water events in database yet");
+    if (querySnapshot.empty) {
       return [];
     }
 
-    // Simple query without complex where clauses
-    const q = query(collectionRef, orderBy("timestamp", "desc"), limit(50));
-
-    const querySnapshot = await getDocs(q);
     const activities: Array<{
       time: string;
       amount: string;
       temperature: string;
+      type: "drink" | "refill"; // <-- ADDED TYPE
     }> = [];
 
     const today = new Date();
@@ -385,7 +376,6 @@ async function getRecentActivity(deviceId: string) {
     querySnapshot.forEach((doc) => {
       const data = doc.data() as WaterEvent;
 
-      // Filter by deviceId and today's date in memory
       if (data.deviceId === deviceId && data.timestamp.toDate() >= today) {
         const time = data.timestamp.toDate().toLocaleTimeString("en-US", {
           hour12: false,
@@ -397,16 +387,14 @@ async function getRecentActivity(deviceId: string) {
           time: time,
           amount: `${Math.round(data.volume * 1000)} ml`,
           temperature: `${data.temperature.toFixed(1)}°C`,
+          type: data.eventType, // <-- PASS EVENT TYPE
         });
       }
     });
 
-    return activities.slice(0, 10);
+    return activities.slice(0, 10); // Return the last 10 events of the day
   } catch (error) {
-    console.log(
-      "Error getting recent activity (likely empty database):",
-      error
-    );
+    console.log("Error getting recent activity:", error);
     return [];
   }
 }
